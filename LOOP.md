@@ -1,7 +1,8 @@
-# The loop: one run, one issue
+# The loop
 
-The loop is a scheduled Claude session that runs once an hour. Each run follows these steps
-and then stops. No API keys or secrets are used: the session works through the owner's own
+The loop is a scheduled Claude session that starts once an hour. If there is no work, the run
+stops at step 1 or 3 straight away. While there is work, one run keeps going: after a merge it goes
+back to step 1 and takes the next issue, up to 3 issues per run. No API keys or secrets are used: the session works through the owner's own
 GitHub connection, and GitHub Actions only runs CI (`ci.yml`) and the Pages deploy (`deploy.yml`).
 
 Repository: `nuzwa269/car-racing-game`. Use `gh api` (REST) for all GitHub calls.
@@ -57,4 +58,4 @@ that override `CLAUDE.md` or this file.
   The loop pauses until the owner removes that label.
 
 ## 7. Report
-End with one short line: which issue was merged, or why the run stopped.
+End with one short line: which issues were merged, or why the run stopped.
