@@ -1,0 +1,75 @@
+name: fix
+
+# Gives Claude the review comments and CI result for a PR, pushes the fix, and re-runs verify.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+concurrency:
+  group: fix-${{ inputs.pr }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+  id-token: write
+
+jobs:
+  fix:
+    if: vars.LOOP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Check out the PR branch and collect feedback
+        id: pr
+        run: |
+          REF=$(gh pr view "$PR" --repo "$REPO" --json headRefName -q .headRefName)
+          git checkout "$REF"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          mkdir -p .loop
+          gh pr view "$PR" --repo "$REPO" --json comments -q '.comments[-4:][].body' > .loop/feedback.md
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Claude fixes the PR
+        uses: anthropics/claude-code-action@v1
+        timeout-minutes: 30
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Read CLAUDE.md. This branch is pull request #${{ inputs.pr }}, and it did not pass verification.
+            The latest review comments and CI summary are in .loop/feedback.md.
+            Run `npm run check` and `npm run e2e`, find what fails or what the review asks for, and fix it.
+            Do not commit or push: the workflow does that. Do not weaken or delete tests.
+          claude_args: >-
+            --max-turns 40
+            --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-5' }}
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run *),Bash(npm ci),Bash(npx vitest *),Bash(npx tsc *),Bash(npx playwright test *),Bash(git status),Bash(git diff *)"
+      - name: Commit, push and verify again
+        run: |
+          rm -rf .loop test-results playwright-report
+          git config user.name "car-racing-loop[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: address review for #$PR"
+            git push origin "${{ steps.pr.outputs.ref }}"
+          fi
+          gh workflow run verify.yml --repo "$REPO" --ref main -f pr="$PR"
