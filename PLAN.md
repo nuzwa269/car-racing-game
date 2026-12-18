@@ -26,13 +26,10 @@ gamepad and tilt controls, heavier physics engines (Rapier, cannon-es), music.
 - M5 Launch prep: performance, mobile checks, bug fixes, page title and share image.
 
 ## How the loop works
-1. `pick-next.yml` takes the oldest open issue labelled `ready` in the lowest open milestone,
-   labels it `in-progress`, runs Claude to implement it on branch `loop/issue-<n>`, opens a PR,
-   and starts `verify.yml`.
-2. `verify.yml` runs CI (typecheck, unit tests, build, Playwright smoke) and a ChatGPT review.
-   If both pass, it squash-merges the PR, then starts `deploy.yml` and `pick-next.yml`.
-   If either fails, it starts `fix.yml` (up to 3 rounds), then labels the PR `needs-human`.
-3. When every issue in a milestone is closed, the loop opens a "Play test" issue and waits
-   until the owner adds the `approved` label to it.
+A scheduled Claude session runs once an hour and follows `LOOP.md`: it takes the next `ready`
+issue in the lowest open milestone, implements it on a branch, opens a PR, waits for CI, gets a
+second independent Claude review, and merges when both pass (up to 3 fix rounds, then
+`needs-human`). Merges to `main` deploy to GitHub Pages. No API keys are used.
 
-Stop switch: repository variable `LOOP_ENABLED` must be `true`. An open issue labelled `stop` also halts the loop.
+When a milestone's issues are all closed, the loop opens a "Play test" issue and waits until the
+owner adds the `approved` label to it. An open issue labelled `stop` halts the loop.
